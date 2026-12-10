@@ -98,9 +98,12 @@ export const listMessages = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
     z.object({
       conversationId: z.string().uuid(),
-      beforeCreatedAt: z.string().datetime().optional(),
-      afterCreatedAt: z.string().datetime().optional(),
+      beforeCreatedAt: z.string().datetime({ offset: true }).optional(),
+      beforeId: z.string().uuid().optional(),
+      afterCreatedAt: z.string().datetime({ offset: true }).optional(),
       afterId: z.string().uuid().optional(),
+      fromCreatedAt: z.string().datetime({ offset: true }).optional(),
+      toCreatedAt: z.string().datetime({ offset: true }).optional(),
       limit: z.number().int().min(1).max(100).optional(),
     }).parse(input),
   )
@@ -113,63 +116,52 @@ export const listMessages = createServerFn({ method: "POST" })
       .select("*, profiles!deleted_by_id(username, display_name)")
       .eq("conversation_id", data.conversationId)
       .is("deleted_at", null)
-      .order("created_at", { ascending: !!data.afterCreatedAt })
+      .order("created_at", { ascending: !!(data.afterCreatedAt || data.fromCreatedAt) })
       .order("id", { ascending: !!data.afterCreatedAt })
       .limit(pageSize + 1);
 
+    if (data.fromCreatedAt) messagesQuery = messagesQuery.gte("created_at", data.fromCreatedAt);
+    if (data.toCreatedAt) messagesQuery = messagesQuery.lt("created_at", data.toCreatedAt);
+
     if (data.beforeCreatedAt) {
-      messagesQuery = messagesQuery
-        .or(`delete_after.is.null,delete_after.gt.${nowIso}`)
-        .lt("created_at", data.beforeCreatedAt);
+      // Use a stable (created_at, id) cursor so messages sharing a timestamp
+      // are not skipped between pages. Expiry is filtered after pagination so
+      // the cursor can still advance across expired rows.
+      messagesQuery = messagesQuery.or(
+        data.beforeId
+          ? `created_at.lt.${data.beforeCreatedAt},and(created_at.eq.${data.beforeCreatedAt},id.lt.${data.beforeId})`
+          : `created_at.lt.${data.beforeCreatedAt}`,
+      );
     } else if (data.afterCreatedAt) {
       // Keep the incremental cursor as the only PostgREST OR expression.
       // Expiry is filtered in memory below; nesting the expiry OR inside the
       // cursor OR can produce a query the API rejects.
       const cursorFilter = data.afterId
-        ? `or(created_at.gt.${data.afterCreatedAt},and(created_at.eq.${data.afterCreatedAt},id.gt.${data.afterId}))`
+        ? `created_at.gt.${data.afterCreatedAt},and(created_at.eq.${data.afterCreatedAt},id.gt.${data.afterId})`
         : `created_at.gt.${data.afterCreatedAt}`;
+      // Supabase .or() accepts the comma-separated filter expression directly.
+      // Wrapping this string in another or(...) produces an invalid PostgREST filter
+      // and breaks multi-page history backfills as soon as the second batch is requested.
       messagesQuery = messagesQuery.or(cursorFilter);
     } else {
       messagesQuery = messagesQuery.or(`delete_after.is.null,delete_after.gt.${nowIso}`);
     }
 
-    const savedQuery = data.beforeCreatedAt || data.afterCreatedAt
-      ? Promise.resolve({ data: [] })
-      : supabase
-          .from("message_saves")
-          .select("message_id")
-          .eq("conversation_id", data.conversationId);
-
-    const [savedResult, messageResult] = await Promise.all([savedQuery, messagesQuery]);
+    const messageResult = await messagesQuery;
     if (messageResult.error) throw new Error(messageResult.error.message);
 
     const descRows = messageResult.data ?? [];
     const hasMoreOlder = descRows.length > pageSize;
     const rawPageRows = descRows.slice(0, pageSize);
-    // Incremental queries intentionally fetch by cursor only; discard expired
-    // rows after pagination so the cursor can still advance past them.
-    const pageRows = data.afterCreatedAt
-      ? rawPageRows.filter((row: any) => !row.delete_after || new Date(row.delete_after).getTime() > Date.now())
-      : rawPageRows;
-    const nextBeforeCreatedAt = rawPageRows.at(-1)?.created_at ?? null;
-    const savedIds = (savedResult.data ?? []).map((saved: any) => saved.message_id as string);
-
-    let savedRows: any[] = [];
-    if (savedIds.length > 0) {
-      const { data: rows } = await supabase
-        .from("messages")
-        .select("*, profiles!deleted_by_id(username, display_name)")
-        .in("id", savedIds)
-        .order("created_at", { ascending: false });
-      savedRows = rows ?? [];
-    }
-
-    const byId = new Map<string, any>();
-    for (const row of pageRows) byId.set(row.id, row);
-    for (const row of savedRows) byId.set(row.id, row);
-    const merged = Array.from(byId.values()).sort(
-      (left, right) => new Date(left.created_at).getTime() - new Date(right.created_at).getTime(),
+    // Every request returns only the requested chronological page. Saved status
+    // is added by enrichMessages; saved messages outside this page must not be
+    // injected into the timeline because that breaks cursor-based pagination.
+    const pageRows = rawPageRows.filter(
+      (row: any) => !row.delete_after || new Date(row.delete_after).getTime() > Date.now(),
     );
+    const nextBeforeCreatedAt = rawPageRows.at(-1)?.created_at ?? null;
+
+    const merged = pageRows;
     const enriched = await enrichMessages({
       supabase,
       userId,
@@ -180,6 +172,7 @@ export const listMessages = createServerFn({ method: "POST" })
       messages: enriched,
       hasMoreOlder,
       nextBeforeCreatedAt,
+      nextBeforeId: rawPageRows.at(-1)?.id ?? null,
       // Return the raw page cursor even when every row was expired and filtered out.
       nextAfterCreatedAt: rawPageRows.at(-1)?.created_at ?? null,
       nextAfterId: rawPageRows.at(-1)?.id ?? null,
@@ -327,6 +320,26 @@ export const markRead = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ conversationId: z.string().uuid(), messageIds: z.array(z.string().uuid()).optional() }).parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
+
+    // When the client supplies message IDs, mark only the messages that were
+    // actually visible in the chat viewport. This prevents opening a chat at
+    // the oldest new message from marking the entire backlog as seen.
+    if (data.messageIds?.length) {
+      const now = new Date().toISOString();
+      const { error } = await supabase
+        .from("messages")
+        .update({
+          seen_at: now,
+          first_read_at: now,
+          read_at: now,
+          viewed_at: now,
+        })
+        .eq("conversation_id", data.conversationId)
+        .neq("sender_id", userId)
+        .in("id", data.messageIds);
+      if (error) throw new Error(error.message);
+      return { ok: true };
+    }
 
     const { error } = await supabase.rpc("mark_conversation_read", {
       _conv_id: data.conversationId,
