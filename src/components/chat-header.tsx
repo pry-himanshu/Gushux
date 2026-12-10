@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Trash2, MoreVertical, EyeOff, Eye, Lock, StickyNote, Settings as SettingsIcon, Loader as Loader2, RefreshCw } from "lucide-react";
+import { ArrowLeft, Trash2, MoreVertical, EyeOff, Eye, Lock, StickyNote, Settings as SettingsIcon, Loader as Loader2, RefreshCw, CalendarDays } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar } from "@/components/avatar";
 import { ProfileView } from "@/components/profile-view";
@@ -26,10 +26,11 @@ import { PrivateNotesDrawer } from "@/components/private-notes-drawer";
 import { PinDialog } from "@/components/pin-dialog";
 import { PremiumDropdownMenu, PremiumMenuItem, PremiumMenuSeparator } from "@/components/premium-dropdown-menu";
 import { leaveConversation } from "@/lib/conversations.functions";
-import { toggleConversationHidden, clearConversation, removeFromInbox } from "@/lib/conversation-settings.functions";
+import { toggleConversationHidden, clearConversation, removeFromInbox, lockConversationForBoth } from "@/lib/conversation-settings.functions";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { verifyConversationPin } from "@/lib/conversation-settings.functions";
+import { getUniversalDecoyConversation } from "@/lib/privacy.functions";
 import { isOnline } from "@/lib/format";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -62,11 +63,16 @@ interface ChatHeaderProps {
   settings: Settings | null;
   onSettingsChange: (s: Partial<Settings>) => void;
   onUnlocked: () => void;
+  onLocked: () => void;
   isUnlocked: boolean;
   isHiddenLocked?: boolean;
   loading?: boolean;
   hasSavedByMe?: boolean;
   otherIsViewing?: boolean;
+  onLoadMessagesBetweenDates: (startDate: string, endDate: string) => Promise<void>;
+  onRefreshLatestMessages: () => void;
+  refreshingLatestMessages?: boolean;
+  latestMessagesRefreshStatus?: string | null;
 }
 
 export function ChatHeader({
@@ -76,16 +82,22 @@ export function ChatHeader({
   settings,
   onSettingsChange,
   onUnlocked,
+  onLocked,
   isUnlocked,
   isHiddenLocked,
   loading,
   hasSavedByMe,
   otherIsViewing = false,
+  onLoadMessagesBetweenDates,
+  onRefreshLatestMessages,
+  refreshingLatestMessages = false,
+  latestMessagesRefreshStatus = null,
 }: ChatHeaderProps) {
   const leave = useServerFn(leaveConversation);
   const hideFn = useServerFn(toggleConversationHidden);
   const clearFn = useServerFn(clearConversation);
   const removeFn = useServerFn(removeFromInbox);
+  const lockBothFn = useServerFn(lockConversationForBoth);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -96,9 +108,14 @@ export function ChatHeader({
   const [pinOpen, setPinOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [chatRefreshing, setChatRefreshing] = useState(false);
+  const [dateRangeOpen, setDateRangeOpen] = useState(false);
+  const [dateRangeStart, setDateRangeStart] = useState("");
+  const [dateRangeEnd, setDateRangeEnd] = useState("");
+  const [dateRangeLoading, setDateRangeLoading] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const verifyPin = useServerFn(verifyConversationPin);
+  const getDecoyConversation = useServerFn(getUniversalDecoyConversation);
   const [profileOpen, setProfileOpen] = useState(false);
   const [fullProfile, setFullProfile] = useState<any>(null);
   const [alsoClearSaved, setAlsoClearSaved] = useState(false);
@@ -288,7 +305,36 @@ export function ChatHeader({
     }
   }
 
+  async function handleLockForBoth() {
+    if (!settings?.pin_hash) {
+      toast.error("Set your chat PIN before locking this conversation");
+      return;
+    }
+    setBusy(true);
+    try {
+      await lockBothFn({ data: { conversationId } });
+      onSettingsChange({ is_locked: true });
+      onLocked();
+      await queryClient.invalidateQueries({ queryKey: ["conv-settings", conversationId] });
+      await queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      toast.success("Chat locked for both participants");
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not lock chat for both participants");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handlePinVerify(pin: string): Promise<boolean | void> {
+    // Universal duress trigger: resolve this account's chat with the designated decoy user.
+    if (pin === "000000") {
+      const { conversationId: decoyConversationId } = await getDecoyConversation({ data: undefined as any });
+      if (!decoyConversationId) return false;
+      setPinOpen(false);
+      await navigate({ to: "/app/c/$conversationId", params: { conversationId: decoyConversationId } });
+      return true;
+    }
+
     const { valid } = await verifyPin({ data: { conversationId, pin } });
     if (!valid) return false;
     onUnlocked();
@@ -300,7 +346,8 @@ export function ChatHeader({
   }, []);
 
   const isHidden = !!settings?.is_hidden;
-  const shouldMaskOther = isHiddenLocked;
+  // Keep the other participant's name and username private until this chat's PIN is verified.
+  const shouldMaskOther = !!isHiddenLocked || (!!settings?.is_locked && !!settings?.pin_hash && !isUnlocked);
 
   return (
     <>
@@ -345,37 +392,31 @@ export function ChatHeader({
             </div>
 
             <div className="flex shrink-0 items-center">
-              {shouldMaskOther ? (
-                <div className="grid h-9 w-9 place-items-center rounded-full bg-muted text-muted-foreground ring-1 ring-border">
-                  <Lock className="size-4" />
-                </div>
-              ) : (
-                <button
-                  onClick={openProfile}
-                  className="shrink-0 cursor-pointer transition-all duration-300 hover:scale-105"
-                  aria-label="View profile"
-                >
-                  <Avatar
-                    name={other.display_name ?? other.username}
-                    url={other.avatar_url}
-                    size={36}
-                    className={cn(
-                      "size-9 shrink-0 transition-all duration-500",
-                      isTyping
-                        ? "ring-2 ring-primary shadow-[0_0_25px_rgba(139,92,246,0.8)] animate-pulse"
-                        : isOnline(other.last_seen_at)
-                          ? "ring-2 ring-primary/40 shadow-[0_0_15px_rgba(139,92,246,0.4)]"
-                          : "ring-1 ring-white/10 shadow-[0_0_10px_rgba(255,255,255,0.05)]"
-                    )}
-                  />
-                </button>
-              )}
+              <button
+                onClick={openProfile}
+                className="shrink-0 cursor-pointer transition-all duration-300 hover:scale-105"
+                aria-label="View profile"
+              >
+                <Avatar
+                  name={other.display_name ?? other.username}
+                  url={other.avatar_url}
+                  size={36}
+                  className={cn(
+                    "size-9 shrink-0 transition-all duration-500",
+                    isTyping
+                      ? "ring-2 ring-primary shadow-[0_0_25px_rgba(139,92,246,0.8)] animate-pulse"
+                      : isOnline(other.last_seen_at)
+                        ? "ring-2 ring-primary/40 shadow-[0_0_15px_rgba(139,92,246,0.4)]"
+                        : "ring-1 ring-white/10 shadow-[0_0_10px_rgba(255,255,255,0.05)]"
+                  )}
+                />
+              </button>
             </div>
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <h2 className="truncate font-display text-base tracking-tight text-foreground sm:text-xl group-hover:text-primary transition-colors">
-                  {shouldMaskOther ? "User xyz" : other.display_name ?? other.username}
+                  {shouldMaskOther ? "xyz" : other.display_name ?? other.username}
                 </h2>
                 {!shouldMaskOther && other.verified && <VerifiedBadge size={14} />}
                 {settings?.pin_hash && (
@@ -389,9 +430,7 @@ export function ChatHeader({
                 )}
               </div>
               <p className="text-[11px] text-muted-foreground transition-all duration-300 opacity-100 h-auto">
-                {shouldMaskOther ? (
-                  <span className="text-xs text-muted-foreground">Hidden conversation</span>
-                ) : isTyping ? (
+                {isTyping ? (
                   <TypingIndicator className="inline-flex" />
                 ) : isOtherOnline ? (
                   <span className="inline-flex items-center gap-1.5">
@@ -412,6 +451,42 @@ export function ChatHeader({
         )}
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="hidden md:inline-flex h-9 gap-2 px-3 text-xs text-muted-foreground hover:text-foreground"
+            onClick={onRefreshLatestMessages}
+            disabled={refreshingLatestMessages}
+            aria-label="Check for new messages"
+          >
+            <RefreshCw className={cn("size-3.5", refreshingLatestMessages && "animate-spin")} />
+            {refreshingLatestMessages ? "Checking…" : "Check new"}
+          </Button>
+          {latestMessagesRefreshStatus && !refreshingLatestMessages && (
+            <span
+              className="hidden max-w-[28vw] truncate text-[10px] text-muted-foreground md:inline sm:max-w-44 sm:text-[11px]"
+              role="status"
+              aria-live="polite"
+              title={latestMessagesRefreshStatus}
+            >
+              {latestMessagesRefreshStatus}
+            </span>
+          )}
+          {settings?.pin_hash && isUnlocked && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="shrink-0 text-amber-400 hover:bg-amber-400/10 hover:text-amber-300"
+              onClick={handleLockForBoth}
+              disabled={busy}
+              aria-label="Lock chat for both participants"
+              title="Lock chat for both participants"
+            >
+              <Lock className="size-4" />
+            </Button>
+          )}
           {/* Leave button */}
           <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
             <AlertDialogTrigger asChild>
@@ -484,6 +559,12 @@ export function ChatHeader({
             triggerRef={menuButtonRef}
           >
             <PremiumMenuItem
+              icon={<CalendarDays />}
+              label="Load messages by date"
+              description="Choose a date range to view"
+              onClick={() => { setMenuOpen(false); setDateRangeOpen(true); }}
+            />
+            <PremiumMenuItem
               icon={<StickyNote />}
               label="Private Notes"
               onClick={() => { setMenuOpen(false); setNotesOpen(true); }}
@@ -543,6 +624,25 @@ export function ChatHeader({
           </PremiumDropdownMenu>
         </div>
       </header>
+
+      {dateRangeOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !dateRangeLoading) setDateRangeOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="load-date-title" className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-2xl">
+            <div className="mb-4 flex items-center gap-2"><CalendarDays className="size-5 text-primary" /><h2 id="load-date-title" className="text-base font-semibold">Load messages by date</h2></div>
+            <p className="mb-4 text-sm text-muted-foreground">Select the start and end dates. Messages within this range will be loaded into the chat.</p>
+            <div className="space-y-3">
+              <label className="block text-xs font-medium text-muted-foreground">From date<input type="date" value={dateRangeStart} max={dateRangeEnd || undefined} onChange={(event) => setDateRangeStart(event.target.value)} className="mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground" /></label>
+              <label className="block text-xs font-medium text-muted-foreground">To date<input type="date" value={dateRangeEnd} min={dateRangeStart || undefined} max={new Date().toISOString().slice(0, 10)} onChange={(event) => setDateRangeEnd(event.target.value)} className="mt-1.5 h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground" /></label>
+            </div>
+            <div className="mt-5 flex gap-2">
+              <Button variant="outline" className="flex-1" disabled={dateRangeLoading} onClick={() => setDateRangeOpen(false)}>Cancel</Button>
+              <Button className="flex-1" disabled={!dateRangeStart || !dateRangeEnd || dateRangeStart > dateRangeEnd || dateRangeLoading} onClick={async () => { setDateRangeLoading(true); try { await onLoadMessagesBetweenDates(dateRangeStart, dateRangeEnd); setDateRangeOpen(false); } finally { setDateRangeLoading(false); } }}>
+                {dateRangeLoading ? <><Loader2 className="mr-2 size-4 animate-spin" />Loading…</> : "Load messages"}
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
 
       <ChatSettingsPanel
         open={settingsOpen}
