@@ -1836,3 +1836,126 @@ input, textarea, select { max-width: 100%; }
   .app-main-surface .chat-wallpaper::before,
   .app-main-surface .chat-wallpaper::after { animation: none !important; }
 }
+
+
+/* Birthday edition polish + device-safe layout refinements. */
+:root {
+  --birthday-rose: #ff78ad;
+  --birthday-blush: #ffd4e4;
+  --birthday-champagne: #f6d98b;
+  --birthday-lilac: #c7b4ff;
+}
+
+html, body, #root {
+  min-height: 100%;
+  min-width: 0;
+  overscroll-behavior-x: none;
+}
+
+.app-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+.app-main-surface {
+  min-width: 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.birthday-welcome-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--birthday-rose), transparent 58%);
+  background:
+    radial-gradient(ellipse at 12% 0%, color-mix(in srgb, var(--birthday-rose), transparent 84%), transparent 48%),
+    radial-gradient(ellipse at 100% 100%, color-mix(in srgb, var(--birthday-champagne), transparent 82%), transparent 46%),
+    linear-gradient(145deg, color-mix(in srgb, var(--card), white 4%), var(--card));
+  box-shadow:
+    0 24px 70px rgba(160, 55, 105, .12),
+    inset 0 1px 0 rgba(255,255,255,.62);
+}
+
+.birthday-welcome-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .22;
+  background-image:
+    radial-gradient(circle at 18% 22%, var(--birthday-rose) 0 1px, transparent 1.6px),
+    radial-gradient(circle at 78% 16%, var(--birthday-champagne) 0 1px, transparent 1.8px),
+    radial-gradient(circle at 86% 76%, var(--birthday-lilac) 0 1px, transparent 1.8px);
+  background-size: 42px 42px, 57px 57px, 66px 66px;
+}
+
+.birthday-line {
+  background: linear-gradient(90deg, transparent, var(--birthday-rose), var(--birthday-champagne), transparent);
+}
+
+.birthday-logo-wrap {
+  filter: drop-shadow(0 12px 28px rgba(255, 105, 165, .22));
+}
+
+.birthday-cake-badge {
+  filter: drop-shadow(0 5px 12px rgba(255, 105, 165, .28));
+}
+
+button, [role="button"], a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+input, textarea, select {
+  min-width: 0;
+}
+
+@supports (padding: max(0px)) {
+  .app-shell {
+    padding-bottom: max(0px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 767px) {
+  html, body, #root {
+    width: 100%;
+    overflow-x: clip;
+  }
+
+  .app-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .app-main-surface {
+    width: 100%;
+    max-width: 100vw;
+  }
+
+  .birthday-welcome-card {
+    border-radius: 1.35rem;
+    box-shadow: 0 16px 42px rgba(160, 55, 105, .13);
+  }
+
+  input, textarea, select {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 380px) {
+  .birthday-welcome-card {
+    border-radius: 1.1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .birthday-welcome-card,
+  .birthday-logo-wrap,
+  .birthday-cake-badge {
+    animation: none !important;
+    transition-duration: .01ms !important;
+  }
+}
