@@ -350,7 +350,7 @@ function ChatPage() {
         throw error;
       }
     },
-    enabled: settingsQuery.isSuccess && !isLocked && !isHiddenLocked,
+    enabled: !!settingsQuery.data && !isLocked && !isHiddenLocked,
     staleTime: 15000,
     // Message inserts arrive through Realtime. Catch-up is event-driven (resume/reconnect),
     // not periodic polling.
@@ -1532,7 +1532,7 @@ function ChatPage() {
         otherIsViewing={otherIsViewing}
       />
 
-      {!settingsQuery.isSuccess ? (
+      {!settingsQuery.data ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground">
           {settingsQuery.isLoading ? (
             <Loader2 className="size-4 animate-spin" />
