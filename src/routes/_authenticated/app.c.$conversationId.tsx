@@ -25,7 +25,6 @@ import { verifyConversationPin } from "@/lib/conversation-settings.functions";
 import { toast } from "sonner";
 import {
   readCachedMessages,
-  readCachedPrivacySettings,
   writeCachedMessages,
   writeCachedPrivacySettings,
 } from "@/lib/local-chat-cache";
