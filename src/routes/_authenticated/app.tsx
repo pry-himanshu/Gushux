@@ -43,6 +43,7 @@ function AppShell() {
   const [fullProfile, setFullProfile] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [birthdayIntroVisible, setBirthdayIntroVisible] = useState(false);
+  const [birthdayCandlesBlown, setBirthdayCandlesBlown] = useState(false);
 
   const meQuery = useQuery({
     queryKey: ["me"],
@@ -103,6 +104,7 @@ function AppShell() {
   // listen for these events so their PIN prompt is shown only after the curtain ends.
   const finishBirthdayIntro = useCallback(() => {
     setBirthdayIntroVisible(false);
+    setBirthdayCandlesBlown(false);
     if (typeof window !== "undefined") {
       (window as any).__gushuBirthdayCurtainActive = false;
       window.dispatchEvent(new Event("gushu:birthday-curtain-finished"));
@@ -117,8 +119,9 @@ function AppShell() {
 
     (window as any).__gushuBirthdayCurtainActive = true;
     window.dispatchEvent(new Event("gushu:birthday-curtain-started"));
+    setBirthdayCandlesBlown(false);
     setBirthdayIntroVisible(true);
-    const timer = window.setTimeout(finishBirthdayIntro, 5600);
+    const timer = window.setTimeout(finishBirthdayIntro, 9000);
     return () => window.clearTimeout(timer);
   }, [params.conversationId, finishBirthdayIntro]);
 
@@ -635,6 +638,10 @@ function AppShell() {
             <div className="birthday-intro-cake" aria-hidden="true">
               <span className="birthday-intro-cake-glow" />
               <span className="birthday-intro-cake-emoji">🎂</span>
+              <span className={`birthday-candle-set${birthdayCandlesBlown ? " is-blown" : ""}`} aria-label={birthdayCandlesBlown ? "Candles blown out" : "Lit birthday candles"}>
+                <i /><i /><i />
+              </span>
+              {birthdayCandlesBlown && <span className="birthday-wish-sent" role="status">YOUR WISH IS ON ITS WAY ✨</span>}
               <span className="birthday-intro-spark birthday-intro-spark-one">✦</span>
               <span className="birthday-intro-spark birthday-intro-spark-two">✧</span>
               <span className="birthday-intro-spark birthday-intro-spark-three">♥</span>
@@ -652,13 +659,18 @@ function AppShell() {
               <span className="birthday-intro-loading-track"><span /></span>
               <span className="birthday-intro-loading-label">OPENING YOUR LITTLE WORLD</span>
             </div>
-            <button
-              type="button"
-              className="birthday-intro-skip"
-              onClick={finishBirthdayIntro}
-            >
-              Let the magic begin <span aria-hidden="true">↗</span>
-            </button>
+            <div className="birthday-intro-actions">
+              {!birthdayCandlesBlown ? (
+                <button type="button" className="birthday-intro-skip birthday-blow-button" onClick={() => setBirthdayCandlesBlown(true)}>
+                  Make a wish & blow the candles <span aria-hidden="true">🕯️</span>
+                </button>
+              ) : (
+                <button type="button" className="birthday-intro-skip birthday-blow-button birthday-enter-button" onClick={finishBirthdayIntro}>
+                  Let the magic begin <span aria-hidden="true">↗</span>
+                </button>
+              )}
+              <button type="button" className="birthday-intro-quick-enter" onClick={finishBirthdayIntro}>Skip celebration</button>
+            </div>
           </div>
           <div className="birthday-intro-bottom-note" aria-hidden="true">MADE OF MOMENTS · HELD TOGETHER BY LOVE</div>
         </div>
