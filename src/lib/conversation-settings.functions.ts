@@ -20,6 +20,12 @@ export const getConversationSettings = createServerFn({ method: "POST" })
         .maybeSingle(),
     ]);
 
+    // Do not interpret a failed settings read as a missing row. Inserting
+    // defaults after a transient/RLS read error could incorrectly recreate an
+    // unlocked state and mask the real privacy state.
+    if (settingsRes.error) throw new Error(settingsRes.error.message);
+    if (convRes.error) throw new Error(convRes.error.message);
+
     let row = settingsRes.data;
 
     if (!row) {
@@ -90,6 +96,19 @@ export const removeConversationPin = createServerFn({ method: "POST" })
       .update({ pin_hash: null, is_locked: false })
       .eq("conversation_id", data.conversationId)
       .eq("user_id", context.userId);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });
+
+export const lockConversationForBoth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ conversationId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { error } = await context.supabase.rpc("lock_conversation_for_both", {
+      p_conversation_id: data.conversationId,
+    });
     if (error) throw new Error(error.message);
     return { ok: true };
   });
