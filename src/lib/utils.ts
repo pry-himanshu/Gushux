@@ -67,7 +67,7 @@ export function mergeMessages(existing: any[], incoming: any[]): any[] {
   result.sort((a, b) => {
     const ta = new Date(a.created_at).getTime();
     const tb = new Date(b.created_at).getTime();
-    return ta - tb;
+    return ta - tb || String(a.id).localeCompare(String(b.id));
   });
   return result;
 }
@@ -81,25 +81,33 @@ export function mergeRealtimeMessage(existing: any[], msg: any): any[] {
   if (!msg || !msg.id) return existing ?? [];
 
   const list = existing ?? [];
+  const sortTimeline = (messages: any[]) =>
+    messages.sort((a, b) => {
+      const timeDiff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+      return timeDiff || String(a.id).localeCompare(String(b.id));
+    });
 
-  // Already present — update in place
-  if (list.some((item) => item.id === msg.id)) {
-    return list.map((item) =>
-      item.id === msg.id
-        ? {
-            ...item,
-            ...msg,
-            seen_at: msg.seen_at ?? item.seen_at ?? null,
-            read_at: msg.read_at ?? item.read_at ?? null,
-            first_read_at: msg.first_read_at ?? item.first_read_at ?? null,
-            viewed_at: msg.viewed_at ?? item.viewed_at ?? null,
-            is_optimistic: false,
-          }
-        : item,
-    );
+  // Receipt and edit events are frequent. Preserve the existing array order
+  // for ordinary field updates; sort only if the authoritative timestamp moved.
+  const existingIndex = list.findIndex((item) => item.id === msg.id);
+  if (existingIndex >= 0) {
+    const previous = list[existingIndex];
+    const updated = {
+      ...previous,
+      ...msg,
+      seen_at: msg.seen_at ?? previous.seen_at ?? null,
+      read_at: msg.read_at ?? previous.read_at ?? null,
+      first_read_at: msg.first_read_at ?? previous.first_read_at ?? null,
+      viewed_at: msg.viewed_at ?? previous.viewed_at ?? null,
+      is_optimistic: false,
+    };
+    const next = list.slice();
+    next[existingIndex] = updated;
+    return previous.created_at === updated.created_at ? next : sortTimeline(next);
   }
 
-  // Try to replace a matching optimistic message
+  // Replace the optimistic row by its permanent id. The database timestamp is
+  // authoritative, so never keep the old optimistic array position.
   const confirmedTs = new Date(msg.created_at).getTime();
   for (let i = 0; i < list.length; i++) {
     const item = list[i];
@@ -110,7 +118,7 @@ export function mergeRealtimeMessage(existing: any[], msg: any): any[] {
       (item.reply_to ?? null) === (msg.reply_to ?? null)
     ) {
       const optTs = new Date(item.created_at).getTime();
-      if (Math.abs(optTs - confirmedTs) < 10000) {
+      if (Math.abs(optTs - confirmedTs) < 10_000) {
         const copy = list.slice();
         copy[i] = {
           ...msg,
@@ -120,13 +128,10 @@ export function mergeRealtimeMessage(existing: any[], msg: any): any[] {
           saved_by_me: msg.saved_by_me ?? item.saved_by_me ?? false,
           replied_message: msg.replied_message ?? item.replied_message ?? null,
         };
-        return copy;
+        return sortTimeline(copy);
       }
     }
   }
 
-  // Append new message, keep sorted
-  const result = [...list, { ...msg, is_optimistic: false }];
-  result.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-  return result;
+  return sortTimeline([...list, { ...msg, is_optimistic: false }]);
 }
