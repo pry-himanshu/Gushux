@@ -88,6 +88,7 @@ function ChatPage() {
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [replyTarget, setReplyTarget] = useState<any | null>(null);
   const [isUnlocked, setIsUnlocked] = useState(false);
+  const lastObservedLockAtRef = useRef<string | null>(null);
   const [isSecretUnlocked, setIsSecretUnlocked] = useState(false);
   const [showPinPrompt, setShowPinPrompt] = useState(false);
   const [showSecretPrompt, setShowSecretPrompt] = useState(false);
@@ -139,22 +140,36 @@ function ChatPage() {
   const settingsQuery = useQuery({
     queryKey: ["conv-settings", conversationId],
     queryFn: async () => {
-      try {
-        const settings = await getSettings({ data: { conversationId } });
-        void writeCachedPrivacySettings(meId, conversationId, settings).catch(() => {});
-        return settings;
-      } catch (error) {
-        const cached = await readCachedPrivacySettings(meId, conversationId);
-        if (cached) return cached;
-        throw error;
-      }
+      // Privacy state is security-sensitive. Never fall back to a cached
+      // unlocked value when the server cannot verify the current lock state.
+      const settings = await getSettings({ data: { conversationId } });
+      void writeCachedPrivacySettings(meId, conversationId, settings).catch(() => {});
+      return settings;
     },
-    staleTime: 60000,
-    refetchOnWindowFocus: false,
+    staleTime: 0,
+    refetchInterval: 2000,
+    refetchIntervalInBackground: false,
+    retry: 1,
+    retryDelay: 500,
+    refetchOnWindowFocus: true,
   });
 
   const settings = settingsQuery.data ?? null;
   const isVerified = currentUserVerified.data?.verified ?? false;
+
+  // A shared lock is a new security event even if this device had unlocked
+  // the conversation earlier. Track locked_at, not updated_at (theme changes
+  // must not unexpectedly relock a conversation).
+  useEffect(() => {
+    const lockAt = settings?.locked_at ?? null;
+    if (!lockAt) return;
+    const previousLockAt = lastObservedLockAtRef.current;
+    lastObservedLockAtRef.current = lockAt;
+    if (previousLockAt && previousLockAt !== lockAt && settings?.is_locked) {
+      setIsUnlocked(false);
+      if (birthdayCurtainFinished) setShowPinPrompt(true);
+    }
+  }, [settings?.locked_at, settings?.is_locked, birthdayCurtainFinished]);
 
   useEffect(() => {
     if (settings?.pin_hash && settings.pin_hash !== "device-locked") {
