@@ -31,16 +31,16 @@ function AuthPage() {
   return (
     <div className="relative min-h-screen overflow-hidden bg-background text-foreground">
       <div className="pointer-events-none absolute inset-0 opacity-60 [background:radial-gradient(100rem_100rem_at_0%_-10%,oklch(0.7_0.23_295/0.25),transparent_60%),radial-gradient(80rem_80rem_at_100%_100%,oklch(0.72_0.2_245/0.2),transparent_60%)]" />
-      <div className="birthday-auth relative mx-auto flex min-h-screen max-w-[440px] flex-col justify-center px-6 py-10 sm:py-16">
-        <div className="mb-8 text-center animate-in-fade">
+      <div className="relative mx-auto flex min-h-screen max-w-[440px] flex-col px-6 py-16">
+        <div className="mb-12 text-center animate-in-fade">
           <div className="mx-auto mb-6 grid size-20 place-items-center rounded-full ring-1 ring-border/50 bg-card/40 shadow-[0_20px_50px_rgba(0,0,0,0.2)] backdrop-blur-2xl transition-transform hover:scale-105 duration-500 overflow-hidden">
             <Logo size={48} />
           </div>
-          <div className="birthday-kicker mb-3">✦ a little celebration lives here ✦</div>\n          <h1 className="font-display text-6xl tracking-tighter brand-gradient-text drop-shadow-sm">
+          <h1 className="font-display text-6xl tracking-tighter brand-gradient-text drop-shadow-sm">
             <Wordmark />
           </h1>
           <p className="mt-3 text-sm font-medium tracking-wide text-muted-foreground/80 uppercase">
-            A little nostalgia, a lot of love, and one more reason to smile. 🎂
+            Private conversations. Zero clutter.
           </p>
         </div>
 
