@@ -43,6 +43,8 @@ function AppShell() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [fullProfile, setFullProfile] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [birthdayIntroVisible, setBirthdayIntroVisible] = useState(false);
+  const [birthdayCandlesBlown, setBirthdayCandlesBlown] = useState(false);
 
   const meQuery = useQuery({
     queryKey: ["me"],
@@ -98,6 +100,24 @@ function AppShell() {
   const location = useLocation();
   const params = useParams({ strict: false }) as { conversationId?: string };
   const hasActiveConversation = !!params.conversationId;
+
+  // A visual-only birthday welcome when a conversation is opened.
+  const finishBirthdayIntro = useCallback(() => {
+    setBirthdayIntroVisible(false);
+    setBirthdayCandlesBlown(false);
+  }, []);
+
+  useEffect(() => {
+    if (!params.conversationId) {
+      finishBirthdayIntro();
+      return;
+    }
+    setBirthdayCandlesBlown(false);
+    setBirthdayIntroVisible(true);
+    const timer = window.setTimeout(finishBirthdayIntro, 8500);
+    return () => window.clearTimeout(timer);
+  }, [params.conversationId, finishBirthdayIntro]);
+
 
   useEffect(() => {
     const listener = CapacitorApp.addListener("backButton", ({ canGoBack }) => {
@@ -475,7 +495,7 @@ function AppShell() {
           hasActiveConversation ? "-translate-x-full md:translate-x-0" : "translate-x-0",
         )}
       >
-        <div className="app-sidebar-header section-reveal relative z-50 border-b border-border/70 p-5">
+        <div className="app-sidebar-header section-reveal relative z-50 border-b border-border/70 p-4 sm:p-5">
           <div className="mb-5 flex items-center justify-between">
             <Link to="/app" className="flex items-center gap-2">
               <Logo size={28} />
@@ -522,6 +542,7 @@ function AppShell() {
               </Button>
             </div>
           </div>
+          <div className="birthday-sidebar-wish" aria-label="A birthday wish"><span className="birthday-sidebar-wish-icon">🎂</span><div><span className="birthday-sidebar-wish-kicker">A little wish for you</span><p>My Motu, my cutie pie — may your world stay full of laughter, magic and the sweetest surprises. 💖</p></div><span className="birthday-sidebar-wish-spark">✦</span></div>
           <UserSearch directory={searchDirectory.data ?? null} />
         </div>
 
@@ -587,8 +608,27 @@ function AppShell() {
           hasActiveConversation ? "translate-x-0" : "translate-x-full md:translate-x-0",
         )}
       >
+        <div className="birthday-chat-watermark" aria-hidden="true"><span>HAPPY BIRTHDAY ✦</span><span>YOU ARE SO LOVED ♡</span><span>MAKE A WISH ✨</span></div>
         <Outlet />
       </main>
+
+      {birthdayIntroVisible && (
+        <div className="birthday-intro-overlay" role="dialog" aria-modal="true" aria-label="Birthday celebration">
+          <div className="birthday-intro-glow" aria-hidden="true" />
+          <div className="birthday-intro-confetti" aria-hidden="true">{Array.from({ length: 34 }, (_, i) => <span key={i} style={{ left: `${(i * 31 + 7) % 100}%`, animationDelay: `${(i % 11) * -0.27}s`, animationDuration: `${3 + (i % 6) * 0.45}s` }}>{["✦","✧","♡","🎉","✨","✷"][i % 6]}</span>)}</div>
+          <div className="birthday-intro-curtain birthday-intro-curtain-left" aria-hidden="true" /><div className="birthday-intro-curtain birthday-intro-curtain-right" aria-hidden="true" />
+          <section className="birthday-intro-content">
+            <div className="birthday-intro-eyebrow">✦ THE WHOLE WORLD IS CELEBRATING YOU ✦</div>
+            <div className="birthday-intro-cake" aria-hidden="true"><span>🎂</span><i className={birthdayCandlesBlown ? "blown" : ""} /><i className={birthdayCandlesBlown ? "blown" : ""} /><i className={birthdayCandlesBlown ? "blown" : ""} /></div>
+            <p className="birthday-intro-kicker">For my Motu, my cutie pie</p>
+            <h1><span>HAPPY</span><strong>BIRTHDAY!</strong></h1>
+            <p className="birthday-intro-message">My Motu, my cutie pie — today deserves all the sparkle in the universe. May your days be wrapped in laughter, your heart overflow with love, every little wish find its way to you, and life keep surprising you with beautiful moments. You deserve the sweetest cake, the biggest smiles, endless hugs from your favourite people, and memories that stay golden forever. 💗</p>
+            {birthdayCandlesBlown ? <p className="birthday-wish-confirmation">YOUR WISH IS ON ITS WAY ✨</p> : <button className="birthday-intro-primary" onClick={() => setBirthdayCandlesBlown(true)}>Make a wish & blow the candles 🕯️</button>}
+            <button className="birthday-intro-enter" onClick={finishBirthdayIntro}>{birthdayCandlesBlown ? "Let the magic begin ↗" : "Open my celebration"}</button>
+            <p className="birthday-intro-foot">MADE OF LITTLE MOMENTS · WRAPPED IN A LOT OF LOVE</p>
+          </section>
+        </div>
+      )}
 
       {fullProfile && (
         <ProfileView user={fullProfile} open={profileOpen} onOpenChange={setProfileOpen} meId={me?.id} />
