@@ -475,7 +475,7 @@ function AppShell() {
           hasActiveConversation ? "-translate-x-full md:translate-x-0" : "translate-x-0",
         )}
       >
-        <div className="app-sidebar-header section-reveal relative z-50 border-b border-border/70 p-5">\n          <div className="birthday-welcome mb-4 flex items-center gap-3 rounded-2xl px-3.5 py-3" role="status"><span className="birthday-welcome-icon" aria-hidden="true">🎂</span><div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[0.2em]">A little birthday magic</p><p className="truncate text-sm font-medium">Motu, my cutie pie — keep making memories. ✨</p></div><span className="ml-auto shrink-0" aria-hidden="true">🎈</span></div>
+        <div className="app-sidebar-header section-reveal relative z-50 border-b border-border/70 p-5">
           <div className="mb-5 flex items-center justify-between">
             <Link to="/app" className="flex items-center gap-2">
               <Logo size={28} />
