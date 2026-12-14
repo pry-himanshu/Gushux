@@ -496,12 +496,12 @@ function AppShell() {
         )}
       >
         <div className="app-sidebar-header section-reveal relative z-50 border-b border-border/70 p-4 sm:p-5">
-          <div className="mb-5 flex items-center justify-between">
-            <Link to="/app" className="flex items-center gap-2">
+          <div className="birthday-header-row mb-4 flex min-w-0 items-center justify-between gap-2 sm:mb-5">
+            <Link to="/app" className="birthday-brand-link flex min-w-0 items-center gap-2">
               <Logo size={28} />
               <Wordmark className="text-xl text-foreground" />
             </Link>
-            <div className="flex items-center gap-1">
+            <div className="birthday-header-actions flex shrink-0 items-center gap-1">
               <Button
                 type="button"
                 variant="ghost"
