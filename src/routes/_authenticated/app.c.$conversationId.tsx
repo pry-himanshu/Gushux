@@ -2082,7 +2082,7 @@ function ChatPage() {
   const hasSavedByMe = (msgs.data ?? []).some((m: any) => m.saved_by_me);
 
   return (
-    <div className={cn("birthday-chat-enter relative flex h-full min-h-0 flex-col", themeBg)}>
+    <div className={cn("relative flex h-full min-h-0 flex-col", themeBg)}>
       <ChatHeader
         conversationId={conversationId}
         other={conv.data?.other ?? null}
