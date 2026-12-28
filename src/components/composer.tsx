@@ -70,12 +70,32 @@ async function uploadSignedMediaWithProgress(
     xhr.setRequestHeader("apikey", publishableKey);
     xhr.setRequestHeader("x-upsert", "false");
     if (session?.access_token) xhr.setRequestHeader("Authorization", `Bearer ${session.access_token}`);
+    const stallTimeoutMs = Math.max(120_000, Math.ceil(body.size / (10 * 1024 * 1024)) * 120_000);
+    let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    let timedOut = false;
+    const clearStallTimer = () => {
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = null;
+    };
+    const resetStallTimer = () => {
+      clearStallTimer();
+      stallTimer = setTimeout(() => {
+        timedOut = true;
+        xhr.abort();
+        reject(new Error(`Upload stalled for ${Math.round(stallTimeoutMs / 60_000)} minutes. Check your connection and try again.`));
+      }, stallTimeoutMs);
+    };
     xhr.upload.onprogress = (event) => {
+      resetStallTimer();
       if (event.lengthComputable) onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
     };
-    xhr.onerror = () => reject(new Error("Network error while uploading media"));
-    xhr.onabort = () => reject(new DOMException("Upload cancelled", "AbortError"));
+    xhr.onerror = () => { clearStallTimer(); reject(new Error("Network error while uploading media")); };
+    xhr.onabort = () => {
+      clearStallTimer();
+      if (!timedOut) reject(new DOMException("Upload cancelled", "AbortError"));
+    };
     xhr.onload = () => {
+      clearStallTimer();
       if (xhr.status >= 200 && xhr.status < 300) {
         onProgress(100);
         resolve();
@@ -91,10 +111,12 @@ async function uploadSignedMediaWithProgress(
       reject(new Error(message));
     };
     if (isCancelled()) { reject(new DOMException("Upload cancelled", "AbortError")); return; }
-    const formData = new FormData();
-    formData.append("cacheControl", "3600");
-    formData.append("", body);
-    xhr.send(formData);
+    if (body.type) xhr.setRequestHeader("Content-Type", body.type);
+    // Supabase Storage signed-upload endpoints expect the raw file bytes,
+    // not a multipart/form-data envelope. Sending FormData can store a
+    // malformed payload or fail depending on the object type.
+    resetStallTimer();
+    xhr.send(body);
   });
 }
 
