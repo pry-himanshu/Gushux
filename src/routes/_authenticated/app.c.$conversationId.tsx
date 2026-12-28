@@ -123,13 +123,17 @@ function ChatPage() {
   const [replyTarget, setReplyTarget] = useState<any | null>(null);
   const pinUnlockStorageKey = `gushu:pin-unlocked:${conversationId}`;
   const pinAwayStorageKey = `gushu:pin-away-at:${conversationId}`;
+  const pinPickerStorageKey = `gushu:pin-file-picker-at:${conversationId}`;
   const [isUnlocked, setIsUnlocked] = useState(() => {
     if (typeof window === "undefined") return false;
     const unlocked = sessionStorage.getItem(pinUnlockStorageKey) === "1";
     const awayAt = Number(sessionStorage.getItem(pinAwayStorageKey) || 0);
-    if (awayAt && Date.now() - awayAt >= 7_000) {
+    const pickerAt = Number(sessionStorage.getItem(pinPickerStorageKey) || 0);
+    const gracePeriod = pickerAt && Date.now() - pickerAt < 150_000 ? 150_000 : 7_000;
+    if (awayAt && Date.now() - awayAt >= gracePeriod) {
       sessionStorage.removeItem(pinUnlockStorageKey);
       sessionStorage.removeItem(pinAwayStorageKey);
+      sessionStorage.removeItem(pinPickerStorageKey);
       return false;
     }
     return unlocked;
@@ -298,8 +302,8 @@ function ChatPage() {
     setNewMessagesSeparator({ firstMessageId: incoming[0].id, count: incoming.length, messageIds: incoming.map((message: any) => message.id) });
   }, [meId]);
 
-  // Keep the chat unlocked while the user temporarily leaves the app, including
-  // opening the system file picker. Re-prompt only after 2.5 minutes away.
+  // Normal app switching keeps the 7-second PIN grace period. Only an explicitly
+  // opened native file picker receives the longer 2.5-minute grace period.
   useEffect(() => {
     if (!settings?.is_locked || !settings.pin_hash || typeof window === "undefined") return;
     let lockTimer: ReturnType<typeof setTimeout> | null = null;
@@ -307,13 +311,16 @@ function ChatPage() {
     const lockIfDue = () => {
       const awayAt = Number(sessionStorage.getItem(pinAwayStorageKey) || 0);
       if (!awayAt) return;
-      const remaining = 150_000 - (Date.now() - awayAt);
+      const pickerAt = Number(sessionStorage.getItem(pinPickerStorageKey) || 0);
+      const gracePeriod = pickerAt && Date.now() - pickerAt < 150_000 ? 150_000 : 7_000;
+      const remaining = gracePeriod - (Date.now() - awayAt);
       if (remaining > 0) {
         lockTimer = setTimeout(lockIfDue, remaining);
         return;
       }
       sessionStorage.removeItem(pinUnlockStorageKey);
       sessionStorage.removeItem(pinAwayStorageKey);
+      sessionStorage.removeItem(pinPickerStorageKey);
       setIsUnlocked(false);
       setShowPinPrompt(true);
     };
@@ -331,20 +338,26 @@ function ChatPage() {
       } else {
         lockIfDue();
         const awayAt = Number(sessionStorage.getItem(pinAwayStorageKey) || 0);
-        if (awayAt && Date.now() - awayAt < 150_000) {
+        const pickerAt = Number(sessionStorage.getItem(pinPickerStorageKey) || 0);
+        const gracePeriod = pickerAt && Date.now() - pickerAt < 150_000 ? 150_000 : 7_000;
+        if (awayAt && Date.now() - awayAt < gracePeriod) {
           if (lockTimer) clearTimeout(lockTimer);
           sessionStorage.removeItem(pinAwayStorageKey);
         }
+        sessionStorage.removeItem(pinPickerStorageKey);
       }
     };
 
     if (isChatVisible && document.visibilityState === "visible") {
       lockIfDue();
       const awayAt = Number(sessionStorage.getItem(pinAwayStorageKey) || 0);
-      if (awayAt && Date.now() - awayAt < 7_000) {
+      const pickerAt = Number(sessionStorage.getItem(pinPickerStorageKey) || 0);
+      const gracePeriod = pickerAt && Date.now() - pickerAt < 150_000 ? 150_000 : 7_000;
+      if (awayAt && Date.now() - awayAt < gracePeriod) {
         if (lockTimer) clearTimeout(lockTimer);
         sessionStorage.removeItem(pinAwayStorageKey);
       }
+      sessionStorage.removeItem(pinPickerStorageKey);
     } else {
       markAway();
     }
@@ -357,7 +370,7 @@ function ChatPage() {
         sessionStorage.setItem(pinAwayStorageKey, String(Date.now()));
       }
     };
-  }, [settings?.is_locked, settings?.pin_hash, isChatVisible, pinAwayStorageKey, pinUnlockStorageKey]);
+  }, [settings?.is_locked, settings?.pin_hash, isChatVisible, pinAwayStorageKey, pinPickerStorageKey, pinUnlockStorageKey]);
 
   useEffect(() => {
     if (isLocked) {
