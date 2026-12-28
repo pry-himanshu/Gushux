@@ -298,8 +298,8 @@ function ChatPage() {
     setNewMessagesSeparator({ firstMessageId: incoming[0].id, count: incoming.length, messageIds: incoming.map((message: any) => message.id) });
   }, [meId]);
 
-  // Match the chat-viewing presence signal: leaving the actual visible chat
-  // starts a 7-second grace period, including route changes and app backgrounding.
+  // Keep the chat unlocked while the user temporarily leaves the app, including
+  // opening the system file picker. Re-prompt only after 2.5 minutes away.
   useEffect(() => {
     if (!settings?.is_locked || !settings.pin_hash || typeof window === "undefined") return;
     let lockTimer: ReturnType<typeof setTimeout> | null = null;
@@ -307,7 +307,7 @@ function ChatPage() {
     const lockIfDue = () => {
       const awayAt = Number(sessionStorage.getItem(pinAwayStorageKey) || 0);
       if (!awayAt) return;
-      const remaining = 7_000 - (Date.now() - awayAt);
+      const remaining = 150_000 - (Date.now() - awayAt);
       if (remaining > 0) {
         lockTimer = setTimeout(lockIfDue, remaining);
         return;
@@ -331,7 +331,7 @@ function ChatPage() {
       } else {
         lockIfDue();
         const awayAt = Number(sessionStorage.getItem(pinAwayStorageKey) || 0);
-        if (awayAt && Date.now() - awayAt < 7_000) {
+        if (awayAt && Date.now() - awayAt < 150_000) {
           if (lockTimer) clearTimeout(lockTimer);
           sessionStorage.removeItem(pinAwayStorageKey);
         }
