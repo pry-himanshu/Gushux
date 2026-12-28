@@ -1146,6 +1146,8 @@ export function Composer({
           className="size-8 sm:size-10"
           onClick={(event) => {
             event.preventDefault();
+            // Give only the native file-picker round trip the extended PIN grace period.
+            sessionStorage.setItem(`gushu:pin-file-picker-at:${conversationId}`, String(Date.now()));
             fileRef.current?.click();
           }}
           aria-label="Attach"
