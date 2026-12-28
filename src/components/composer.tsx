@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect, useCallback, Suspense } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
-import { Paperclip, Send, Smile, Keyboard, Delete, Loader as Loader2, X, Mic, Camera, CalendarClock, ChevronUp, Pencil, Trash2 } from "lucide-react";
+import { Paperclip, Send, Smile, Keyboard, Delete, Loader as Loader2, X, Mic, Camera, CalendarClock, ChevronUp, Pencil, Trash2, Images, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -204,6 +204,7 @@ export function Composer({
   const [isFocused, setIsFocused] = useState(false);
   const [showVoice, setShowVoice] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
+  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [scheduledMessages, setScheduledMessages] = useState<ScheduledMessage[]>([]);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleListOpen, setScheduleListOpen] = useState(false);
@@ -214,7 +215,8 @@ export function Composer({
   const sendHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTriggeredRef = useRef(false);
   const isMobile = useIsMobile();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const mediaFileRef = useRef<HTMLInputElement>(null);
+  const otherFileRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const submittingRef = useRef(0);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -1139,28 +1141,97 @@ export function Composer({
       )}
 
       <div className="composer-shell tactile-control relative mx-auto flex max-w-4xl items-end gap-1.5 rounded-2xl border border-border/80 p-1.5 backdrop-blur-xl sm:gap-2 sm:p-2">
-        <Button
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="size-8 sm:size-10"
-          onClick={(event) => {
-            event.preventDefault();
-            // Give only the native file-picker round trip the extended PIN grace period.
-            sessionStorage.setItem(`gushu:pin-file-picker-at:${conversationId}`, String(Date.now()));
-            fileRef.current?.click();
-          }}
-          aria-label="Attach"
-        >
-          <Paperclip className="size-4" />
-        </Button>
+        <div className="relative z-30 shrink-0">
+          <Button
+            type="button"
+            size="icon"
+            variant="ghost"
+            className={cn("size-8 rounded-xl transition-all duration-200 sm:size-10", attachmentMenuOpen && "bg-primary/10 text-primary")}
+            onClick={(event) => {
+              event.preventDefault();
+              setAttachmentMenuOpen((open) => !open);
+            }}
+            aria-label="Attach"
+            aria-expanded={attachmentMenuOpen}
+          >
+            <Paperclip className={cn("size-4 transition-transform duration-200", attachmentMenuOpen && "rotate-[-35deg]")} />
+          </Button>
+
+          {attachmentMenuOpen && (
+            <>
+              <button
+                type="button"
+                aria-label="Close attachment options"
+                className="fixed inset-0 z-40 cursor-default"
+                onClick={() => setAttachmentMenuOpen(false)}
+              />
+              <div className="absolute bottom-[calc(100%+0.75rem)] left-0 z-50 w-[min(19rem,calc(100vw-2rem))] origin-bottom-left animate-in fade-in slide-in-from-bottom-2 zoom-in-95 duration-200">
+                <div className="overflow-hidden rounded-[1.4rem] border border-border/70 bg-background/95 p-3 shadow-[0_18px_55px_rgba(0,0,0,0.24)] backdrop-blur-2xl">
+                  <div className="px-2 pb-3 pt-1">
+                    <p className="text-[15px] font-semibold tracking-tight text-foreground">Lalalala😙 bhejo bhejo, can't wait😁!</p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">Choose what you want to share</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttachmentMenuOpen(false);
+                        window.setTimeout(() => mediaFileRef.current?.click(), 90);
+                      }}
+                      className="group flex min-h-[6.4rem] flex-col items-start justify-between rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/12 via-primary/5 to-transparent p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] active:scale-[0.97]"
+                    >
+                      <span className="grid size-9 place-items-center rounded-xl bg-primary/15 text-primary transition-transform duration-200 group-hover:scale-110">
+                        <Images className="size-[18px]" />
+                      </span>
+                      <span>
+                        <span className="block text-xs font-semibold text-foreground">Photos or Videos</span>
+                        <span className="mt-0.5 block text-[10px] text-muted-foreground">Memories to share</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAttachmentMenuOpen(false);
+                        window.setTimeout(() => otherFileRef.current?.click(), 90);
+                      }}
+                      className="group flex min-h-[6.4rem] flex-col items-start justify-between rounded-2xl border border-border/80 bg-muted/45 p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-foreground/20 hover:bg-muted/70 hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] active:scale-[0.97]"
+                    >
+                      <span className="grid size-9 place-items-center rounded-xl bg-background text-foreground shadow-sm transition-transform duration-200 group-hover:scale-110">
+                        <FolderOpen className="size-[18px]" />
+                      </span>
+                      <span>
+                        <span className="block text-xs font-semibold text-foreground">Other files</span>
+                        <span className="mt-0.5 block text-[10px] text-muted-foreground">PDFs and documents</span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
         <input
-          id={`attachment-${conversationId}`}
-          ref={fileRef}
+          id={`media-attachment-${conversationId}`}
+          ref={mediaFileRef}
           type="file"
-          accept="image/*,video/*,audio/*,.pdf,.zip"
+          accept="image/*,video/*"
           className="absolute h-px w-px opacity-0"
           tabIndex={-1}
+          onClick={() => sessionStorage.setItem(`gushu:pin-file-picker-at:${conversationId}`, String(Date.now()))}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) uploadAndSend(f);
+            e.currentTarget.value = "";
+          }}
+        />
+        <input
+          id={`other-attachment-${conversationId}`}
+          ref={otherFileRef}
+          type="file"
+          accept="*/*"
+          className="absolute h-px w-px opacity-0"
+          tabIndex={-1}
+          onClick={() => sessionStorage.setItem(`gushu:pin-file-picker-at:${conversationId}`, String(Date.now()))}
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) uploadAndSend(f);
