@@ -64,11 +64,67 @@ function escapeHtml(value: string) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+
+const MATH_SYMBOLS: Record<string, string> = {
+  alpha:"α",beta:"β",gamma:"γ",delta:"δ",epsilon:"ε",theta:"θ",lambda:"λ",mu:"μ",pi:"π",rho:"ρ",sigma:"σ",phi:"φ",omega:"ω",
+  Gamma:"Γ",Delta:"Δ",Theta:"Θ",Lambda:"Λ",Pi:"Π",Sigma:"Σ",Phi:"Φ",Omega:"Ω",
+  times:"×",cdot:"·",div:"÷",pm:"±",mp:"∓",leq:"≤",geq:"≥",neq:"≠",approx:"≈",infty:"∞",sum:"∑",prod:"∏",int:"∫",degree:"°",rightarrow:"→",leftarrow:"←",to:"→",partial:"∂"
+};
+function latexMathML(input: string): string {
+  const tokens = input.match(/\\[a-zA-Z]+|\\.|[{}_^]|[0-9]+(?:\.[0-9]+)?|[a-zA-Z]+|[^\s]/g) ?? [];
+  let index = 0;
+  const esc = (s: string) => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const atom = (): string => {
+    const token = tokens[index++];
+    if (!token) return "<mrow></mrow>";
+    if (token === "{") { const body = sequence("}"); if (tokens[index] === "}") index++; return "<mrow>"+body+"</mrow>"; }
+    if (token.startsWith("\\")) {
+      const cmd = token.slice(1);
+      if (cmd === "frac") return "<mfrac>"+atom()+atom()+"</mfrac>";
+      if (cmd === "sqrt") return "<msqrt>"+atom()+"</msqrt>";
+      if (cmd === "text" || cmd === "mathrm" || cmd === "mathbf") {
+        if (tokens[index] === "{") { index++; const body = sequence("}"); if (tokens[index] === "}") index++; return "<mtext>"+esc(body.replace(/<[^>]*>/g,""))+"</mtext>"; }
+        return "<mtext>"+esc(tokens[index++] ?? "")+"</mtext>";
+      }
+      if (["left","right","displaystyle"].includes(cmd)) return "";
+      if (cmd === "quad" || cmd === "qquad") return '<mspace width="1em"/>';
+      if (["sin","cos","tan","log","ln","lim"].includes(cmd)) return '<mi mathvariant="normal">'+cmd+"</mi>";
+      return MATH_SYMBOLS[cmd] ? "<mo>"+esc(MATH_SYMBOLS[cmd])+"</mo>" : "<mi>"+esc(cmd)+"</mi>";
+    }
+    if (/^[0-9]/.test(token)) return "<mn>"+esc(token)+"</mn>";
+    if (/^[a-zA-Z]+$/.test(token)) return token.length === 1 ? "<mi>"+esc(token)+"</mi>" : '<mi mathvariant="normal">'+esc(token)+"</mi>";
+    const ops: Record<string,string> = {"+":"+","-":"−","*":"×","=":"=","/":"/","(":"(",")":")","[":"[","]":"]","|":"|",",":","};
+    return "<mo>"+esc(ops[token] ?? token)+"</mo>";
+  };
+  const sequence = (stop?: string): string => {
+    const out: string[] = [];
+    while (index < tokens.length && tokens[index] !== stop) {
+      if (tokens[index] === "^" || tokens[index] === "_") {
+        const kind = tokens[index++]!;
+        const base = out.pop() ?? "<mi></mi>";
+        const script = atom();
+        out.push(kind === "^" ? "<msup>"+base+script+"</msup>" : "<msub>"+base+script+"</msub>");
+      } else out.push(atom());
+    }
+    return out.join("");
+  };
+  return '<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow>'+sequence()+"</mrow></math>";
+}
+function mathMarkup(source: string, display = false): string {
+  const math = latexMathML(source);
+  return display ? '<div class="my-2 max-w-full overflow-x-auto rounded-lg bg-black/5 px-3 py-2 text-center text-base" role="math">'+math+"</div>" : '<span class="mx-0.5 inline-block align-middle" role="math">'+math+"</span>";
+}
+
 function renderInlineMarkdown(source: string): string {
   const code: string[] = [];
+  const math: string[] = [];
   let value = source.replace(/`([^`]+)`/g, (_match, body: string) => {
     const index = code.push(`<code class="rounded bg-black/10 px-1 py-0.5 font-mono text-[0.92em]">${escapeHtml(body)}</code>`) - 1;
     return `@@CODE${index}@@`;
+  });
+  value = value.replace(/\\\\\((.+?)\\\\\)|\$([^$\n]+)\$/g, (_match, paren: string, dollar: string) => {
+    const index = math.push(mathMarkup(paren ?? dollar)) - 1;
+    return `@@MATH${index}@@`;
   });
   value = escapeHtml(value);
   value = value.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
@@ -78,6 +134,7 @@ function renderInlineMarkdown(source: string): string {
     .replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">$1</a>');
   value = value.replace(/@@CODE(\d+)@@/g, (_match, index: string) => code[Number(index)] ?? "");
+  value = value.replace(/@@MATH(\d+)@@/g, (_match, index: string) => math[Number(index)] ?? "");
   return value;
 }
 
@@ -116,8 +173,8 @@ function FormattedMessageText({ text }: { text: string }) {
       continue;
     }
     if (mathLines) {
-      if (line.trim() === "$") {
-        output.push(<div key={`m-${output.length}`} className="my-2 max-w-full overflow-x-auto rounded-lg bg-black/5 px-3 py-2 text-center font-mono text-sm" role="math">{mathLines.join(" ")}</div>);
+      if (line.trim() === "$" || line.trim() === "$") {
+        output.push(<div key={`m-${output.length}`} dangerouslySetInnerHTML={{ __html: mathMarkup(mathLines.join(" "), true) }} />);
         mathLines = null;
       } else mathLines.push(line);
       continue;
@@ -144,7 +201,7 @@ function FormattedMessageText({ text }: { text: string }) {
   }
   flushParagraph(); flushList(); flushQuote();
   if (codeLines) output.push(<pre key="code-open" className="my-2 max-w-full overflow-x-auto rounded-lg bg-black/10 p-3 text-xs"><code>{codeLines.join("\n")}</code></pre>);
-  if (mathLines) output.push(<div key="math-open" className="my-2 max-w-full overflow-x-auto rounded-lg bg-black/5 px-3 py-2 text-center font-mono text-sm" role="math">{mathLines.join(" ")}</div>);
+  if (mathLines) output.push(<div key="math-open" dangerouslySetInnerHTML={{ __html: mathMarkup(mathLines.join(" "), true) }} />);
   return <div className="min-w-0 space-y-1 break-words">{output}</div>;
 }
 
