@@ -138,7 +138,7 @@ function renderInlineMarkdown(source: string): string {
   return value;
 }
 
-function FormattedMessageText({ text }: { text: string }) {
+export function FormattedMessageText({ text }: { text: string }) {
   const blocks = text.replace(/\r\n?/g, "\n").split("\n");
   const output: React.ReactNode[] = [];
   let paragraph: string[] = [];
