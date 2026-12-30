@@ -20,6 +20,7 @@ import { subscribeWithReconnect } from "@/lib/realtime-utils";
 import { cancelScheduledMessage, createScheduledMessage, listScheduledMessages, updateScheduledMessage } from "@/lib/scheduling.functions";
 import { enqueueTextMessage, removePendingTextMessage } from "@/lib/local-chat-cache";
 import { LazyEmojiPicker } from "@/lib/lazy-emoji-picker";
+import { FormattedMessageText } from "@/components/message-bubble";
 
 const MAX_MESSAGE_LENGTH = 4000;
 
@@ -192,6 +193,8 @@ export function Composer({
 }) {
   const { setTextWithoutRender, clear: clearDraft, loaded: draftLoaded, textRef } = useDraft(conversationId);
   const [hasText, setHasText] = useState(false);
+  const [draftText, setDraftText] = useState("");
+  const [previewMode, setPreviewMode] = useState(false);
   const hasTextRef = useRef(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [cancelUploadDialogOpen, setCancelUploadDialogOpen] = useState(false);
@@ -988,6 +991,8 @@ export function Composer({
     if (!draftLoaded) {
       // Do not flash the previous conversation's draft while the next draft loads.
       if (textareaRef.current) textareaRef.current.value = "";
+      setDraftText("");
+      setPreviewMode(false);
       hasTextRef.current = false;
       setHasText(false);
       return;
@@ -995,6 +1000,7 @@ export function Composer({
     // Draft restoration is the only time the uncontrolled textarea needs its
     // value synchronized from React state; ordinary keystrokes stay DOM-local.
     if (textareaRef.current) textareaRef.current.value = textRef.current;
+    setDraftText(textRef.current);
     const restoredHasText = Boolean(textRef.current.trim());
     hasTextRef.current = restoredHasText;
     setHasText(restoredHasText);
@@ -1015,6 +1021,7 @@ export function Composer({
         : valueOrUpdater;
       const boundedValue = nextValue.slice(0, MAX_MESSAGE_LENGTH);
       setTextWithoutRender(boundedValue);
+      setDraftText(boundedValue);
       if (textareaRef.current && textareaRef.current.value !== boundedValue) {
         textareaRef.current.value = boundedValue;
       }
@@ -1255,7 +1262,29 @@ export function Composer({
             </span>
           </button>
         )}
-        <Textarea
+        {hasText && (
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (!previewMode && textareaRef.current) setDraftText(textareaRef.current.value);
+              setPreviewMode((value) => !value);
+              if (previewMode) requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+            }}
+            className="absolute -top-7 right-2 rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-primary hover:bg-primary/10"
+            aria-label={previewMode ? "Return to writing" : "Preview formatting"}
+          >
+            {previewMode ? "Write" : "Preview"}
+          </button>
+        )}
+        {previewMode && hasText ? (
+          <div
+            className="min-h-[40px] max-h-36 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words px-2 py-2.5 text-sm"
+            aria-label="Formatted message preview"
+          >
+            <FormattedMessageText text={draftText} />
+          </div>
+        ) : <Textarea
           ref={textareaRef}
           defaultValue=""
           onChange={(e) => handleTextChange(e.target.value)}
@@ -1278,7 +1307,7 @@ export function Composer({
           placeholder="Type a message…"
           maxLength={MAX_MESSAGE_LENGTH}
           className="min-h-[40px] flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-sm focus-visible:ring-0 sm:py-2"
-        />
+        />}
 
         <EmojiPickerWrapper setText={setComposerText} inputRef={textareaRef} open={emoji} setOpen={setEmoji} />
 
