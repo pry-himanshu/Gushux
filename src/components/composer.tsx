@@ -194,7 +194,6 @@ export function Composer({
   const { setTextWithoutRender, clear: clearDraft, loaded: draftLoaded, textRef } = useDraft(conversationId);
   const [hasText, setHasText] = useState(false);
   const [draftText, setDraftText] = useState("");
-  const [previewMode, setPreviewMode] = useState(false);
   const hasTextRef = useRef(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [cancelUploadDialogOpen, setCancelUploadDialogOpen] = useState(false);
@@ -992,7 +991,6 @@ export function Composer({
       // Do not flash the previous conversation's draft while the next draft loads.
       if (textareaRef.current) textareaRef.current.value = "";
       setDraftText("");
-      setPreviewMode(false);
       hasTextRef.current = false;
       setHasText(false);
       return;
@@ -1262,52 +1260,43 @@ export function Composer({
             </span>
           </button>
         )}
-        {hasText && (
-          <button
-            type="button"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              if (!previewMode && textareaRef.current) setDraftText(textareaRef.current.value);
-              setPreviewMode((value) => !value);
-              if (previewMode) requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
+        <div className="relative min-w-0 flex-1">
+          {hasText && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 z-0 max-h-36 overflow-hidden whitespace-pre-wrap break-words px-2 py-2.5 text-sm leading-5 text-foreground [overflow-wrap:anywhere] sm:py-2"
+            >
+              <FormattedMessageText text={draftText} />
+            </div>
+          )}
+          <Textarea
+            ref={textareaRef}
+            defaultValue=""
+            onChange={(e) => handleTextChange(e.target.value)}
+            readOnly={emoji}
+            onFocus={() => {
+              setIsFocused(true);
+              onFocus?.();
             }}
-            className="absolute -top-7 right-2 rounded-md px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-primary hover:bg-primary/10"
-            aria-label={previewMode ? "Return to writing" : "Preview formatting"}
-          >
-            {previewMode ? "Write" : "Preview"}
-          </button>
-        )}
-        {previewMode && hasText ? (
-          <div
-            className="min-h-[40px] max-h-36 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap break-words px-2 py-2.5 text-sm"
-            aria-label="Formatted message preview"
-          >
-            <FormattedMessageText text={draftText} />
-          </div>
-        ) : <Textarea
-          ref={textareaRef}
-          defaultValue=""
-          onChange={(e) => handleTextChange(e.target.value)}
-          readOnly={emoji}
-          onFocus={() => {
-            setIsFocused(true);
-            onFocus?.();
-          }}
-          onBlur={() => {
-            if (submittingRef.current > 0) return;
-            setIsFocused(false);
-            onBlur?.();
-            if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-            clearTypingStatus({ data: { conversationId } }).catch(() => {});
-            // Keep the remote draft preview while the composer loses focus.
-            // The draft is cleared only when sent, explicitly cleared, or the chat closes.
-          }}
-          onKeyDown={onKeyDown}
-          rows={1}
-          placeholder="Type a message…"
-          maxLength={MAX_MESSAGE_LENGTH}
-          className="min-h-[40px] flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-sm focus-visible:ring-0 sm:py-2"
-        />}
+            onBlur={() => {
+              if (submittingRef.current > 0) return;
+              setIsFocused(false);
+              onBlur?.();
+              if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
+              clearTypingStatus({ data: { conversationId } }).catch(() => {});
+              // Keep the remote draft preview while the composer loses focus.
+              // The draft is cleared only when sent, explicitly cleared, or the chat closes.
+            }}
+            onKeyDown={onKeyDown}
+            rows={1}
+            placeholder="Type a message…"
+            maxLength={MAX_MESSAGE_LENGTH}
+            className={cn(
+              "relative z-10 min-h-[40px] w-full flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-sm leading-5 focus-visible:ring-0 sm:py-2",
+              hasText && "text-transparent caret-foreground selection:bg-primary/20 selection:text-transparent",
+            )}
+          />
+        </div>
 
         <EmojiPickerWrapper setText={setComposerText} inputRef={textareaRef} open={emoji} setOpen={setEmoji} />
 
