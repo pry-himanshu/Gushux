@@ -59,6 +59,95 @@ export type Message = {
 
 const DEFAULT_REACTIONS = ["❤️", "😂", "🔥", "👍", "😮", "😢"];
 
+
+function escapeHtml(value: string) {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function renderInlineMarkdown(source: string): string {
+  const code: string[] = [];
+  let value = source.replace(/`([^`]+)`/g, (_match, body: string) => {
+    const index = code.push(`<code class="rounded bg-black/10 px-1 py-0.5 font-mono text-[0.92em]">${escapeHtml(body)}</code>`) - 1;
+    return `@@CODE${index}@@`;
+  });
+  value = escapeHtml(value);
+  value = value.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/__(.+?)__/g, "<strong>$1</strong>")
+    .replace(/~~(.+?)~~/g, "<del>$1</del>")
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+    .replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">$1</a>');
+  value = value.replace(/@@CODE(\d+)@@/g, (_match, index: string) => code[Number(index)] ?? "");
+  return value;
+}
+
+function FormattedMessageText({ text }: { text: string }) {
+  const blocks = text.replace(/\r\n?/g, "\n").split("\n");
+  const output: React.ReactNode[] = [];
+  let paragraph: string[] = [];
+  let list: { ordered: boolean; items: string[] } | null = null;
+  let quote: string[] = [];
+  let codeLines: string[] | null = null;
+  let mathLines: string[] | null = null;
+
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    output.push(<p key={`p-${output.length}`} className="my-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]" dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(paragraph.join("\n")) }} />);
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (!list) return;
+    const Tag = list.ordered ? "ol" : "ul";
+    output.push(<Tag key={`l-${output.length}`} className={list.ordered ? "my-1 list-decimal pl-5" : "my-1 list-disc pl-5"}>{list.items.map((item, i) => <li key={i} className="pl-1" dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(item) }} />)}</Tag>);
+    list = null;
+  };
+  const flushQuote = () => {
+    if (!quote.length) return;
+    output.push(<blockquote key={`q-${output.length}`} className="my-1 border-l-2 border-current/40 pl-3 opacity-85" dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(quote.join("<br />")) }} />);
+    quote = [];
+  };
+
+  for (const line of blocks) {
+    if (codeLines) {
+      if (/^\s*```/.test(line)) {
+        output.push(<pre key={`c-${output.length}`} className="my-2 max-w-full overflow-x-auto rounded-lg bg-black/10 p-3 text-xs"><code>{codeLines.join("\n")}</code></pre>);
+        codeLines = null;
+      } else codeLines.push(line);
+      continue;
+    }
+    if (mathLines) {
+      if (line.trim() === "$") {
+        output.push(<div key={`m-${output.length}`} className="my-2 max-w-full overflow-x-auto rounded-lg bg-black/5 px-3 py-2 text-center font-mono text-sm" role="math">{mathLines.join(" ")}</div>);
+        mathLines = null;
+      } else mathLines.push(line);
+      continue;
+    }
+    if (/^\s*```/.test(line)) { flushParagraph(); flushList(); flushQuote(); codeLines = []; continue; }
+    if (line.trim() === "$") { flushParagraph(); flushList(); flushQuote(); mathLines = []; continue; }
+    const item = line.match(/^\s*(?:[-*+]\s+|(\d+)\.\s+)(.*)$/);
+    if (item) {
+      flushParagraph(); flushQuote();
+      const ordered = Boolean(item[1]);
+      if (list && list.ordered !== ordered) flushList();
+      if (!list) list = { ordered, items: [] };
+      list.items.push(item[2]);
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      flushParagraph(); flushList();
+      quote.push(line.replace(/^\s*>\s?/, ""));
+      continue;
+    }
+    flushList(); flushQuote();
+    if (!line.trim()) { flushParagraph(); continue; }
+    paragraph.push(line);
+  }
+  flushParagraph(); flushList(); flushQuote();
+  if (codeLines) output.push(<pre key="code-open" className="my-2 max-w-full overflow-x-auto rounded-lg bg-black/10 p-3 text-xs"><code>{codeLines.join("\n")}</code></pre>);
+  if (mathLines) output.push(<div key="math-open" className="my-2 max-w-full overflow-x-auto rounded-lg bg-black/5 px-3 py-2 text-center font-mono text-sm" role="math">{mathLines.join(" ")}</div>);
+  return <div className="min-w-0 space-y-1 break-words">{output}</div>;
+}
+
 function LinkifiedText({ text }: { text: string }) {
   // Only recognize explicit web protocols, www links, or domains with a
   // plausible public TLD. A random dot in ordinary text (for example "a.b")
@@ -574,7 +663,7 @@ export const MessageBubble = memo(function MessageBubble({
                     </div>
                   </div>
                 ) : (
-                  m.content && <p className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:break-word]"><LinkifiedText text={m.content} /></p>
+                  m.content && <FormattedMessageText text={m.content} />
                 )}
 
                 {showSavedCube && (
