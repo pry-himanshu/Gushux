@@ -122,7 +122,7 @@ function renderInlineMarkdown(source: string): string {
     const index = code.push(`<code class="rounded bg-black/10 px-1 py-0.5 font-mono text-[0.92em]">${escapeHtml(body)}</code>`) - 1;
     return `@@CODE${index}@@`;
   });
-  value = value.replace(/\\\\\((.+?)\\\\\)|\$([^$\n]+)\$/g, (_match, paren: string, dollar: string) => {
+  value = value.replace(/\\\((.+?)\\\)|\$([^$\n]+)\$/g, (_match, paren: string, dollar: string) => {
     const index = math.push(mathMarkup(paren ?? dollar)) - 1;
     return `@@MATH${index}@@`;
   });
