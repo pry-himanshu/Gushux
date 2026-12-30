@@ -180,7 +180,7 @@ export function ChatHeader({
   const remainingHours = Math.floor((awayMinutes % 1440) / 60);
   const remainingMinutes = awayMinutes % 60;
   const awayLabel = awayMinutes < 1
-    ? "slept😴 just now"
+    ? "just now"
     : awayMinutes < 60
       ? formatAwayUnit(awayMinutes, "min")
       : awayMinutes < 1440
@@ -420,8 +420,8 @@ export function ChatHeader({
               </button>
             </div>
 
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <h2 className="truncate font-display text-base tracking-tight text-foreground sm:text-xl group-hover:text-primary transition-colors">
                   {shouldMaskOther ? "My AI" : other.display_name ?? other.username}
                 </h2>
@@ -440,16 +440,15 @@ export function ChatHeader({
                 {isTyping ? (
                   <TypingIndicator className="inline-flex" />
                 ) : isOtherOnline ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-1.5 rounded-full bg-emerald-400" /> Online
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap">
+                    <span className="size-1.5 shrink-0 rounded-full bg-emerald-400" />
+                    <span className="truncate">Active</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="size-1.5 rounded-full bg-muted-foreground/60" />
-                    <span>Sleeping from😴 </span>
-                    <span key={awayLabel} className="animate-in-fade transition-all duration-300">
-                      {awayLabel === "just now" ? awayLabel : `${awayLabel} `}
-                    </span>
+                  <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap">
+                    <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/60" />
+                    <span className="shrink-0">Sleeping ·</span>
+                    <span key={awayLabel} className="min-w-0 truncate animate-in-fade transition-all duration-300">{awayLabel}</span>
                   </span>
                 )}
               </p>}
