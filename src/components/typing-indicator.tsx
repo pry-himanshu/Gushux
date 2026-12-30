@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { FormattedMessageText } from "@/components/message-bubble";
 
 /**
  * Shows an animated typing indicator (three dots)
