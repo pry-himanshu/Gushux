@@ -132,7 +132,7 @@ function renderInlineMarkdown(source: string): string {
     .replace(/~~(.+?)~~/g, "<del>$1</del>")
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
     .replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">$1</a>');
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_self" rel="noopener noreferrer" class="underline underline-offset-2">$1</a>');
   value = value.replace(/@@CODE(\d+)@@/g, (_match, index: string) => code[Number(index)] ?? "");
   value = value.replace(/@@MATH(\d+)@@/g, (_match, index: string) => math[Number(index)] ?? "");
   return value;
@@ -202,7 +202,21 @@ export function FormattedMessageText({ text }: { text: string }) {
   flushParagraph(); flushList(); flushQuote();
   if (codeLines) output.push(<pre key="code-open" className="my-2 max-w-full overflow-x-auto rounded-lg bg-black/10 p-3 text-xs"><code>{codeLines.join("\n")}</code></pre>);
   if (mathLines) output.push(<div key="math-open" dangerouslySetInnerHTML={{ __html: mathMarkup(mathLines.join(" "), true) }} />);
-  return <div className="min-w-0 space-y-1 break-words">{output}</div>;
+  return (
+    <div
+      className="min-w-0 space-y-1 break-words"
+      onClick={(event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest("a[href]")) {
+          // Prevent the message bubble's save/unsave click handler from
+          // treating a link tap as a message interaction.
+          event.stopPropagation();
+        }
+      }}
+    >
+      {output}
+    </div>
+  );
 }
 
 function LinkifiedText({ text }: { text: string }) {
