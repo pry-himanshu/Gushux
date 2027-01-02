@@ -1271,7 +1271,7 @@ export function Composer({
             </span>
           </button>
         )}
-        <div className="relative min-w-0 flex-1">
+        <div className="relative min-w-0 flex-1 overflow-hidden">
           {hasText && (
             <div
               data-composer-text-layer
