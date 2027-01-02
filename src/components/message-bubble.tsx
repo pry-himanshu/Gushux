@@ -150,7 +150,13 @@ export function FormattedMessageText({ text }: { text: string }) {
   const flushParagraph = () => {
     if (!paragraph.length) return;
     const content = paragraph.join("\n");
-    const hasInlineFormatting = /(?:**|__|~~|(?<!*)*(?!*)|(?<!_)_(?!_)|\[[^\]]+\]\(https?:\/\/)/.test(content);
+    const hasInlineFormatting =
+      content.includes("**") ||
+      content.includes("__") ||
+      content.includes("~~") ||
+      (content.includes("*") && content.lastIndexOf("*") > content.indexOf("*")) ||
+      (content.includes("_") && content.lastIndexOf("_") > content.indexOf("_")) ||
+      (content.includes("[") && content.includes("](http"));
     output.push(
       <p key={`p-${output.length}`} className="my-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
         {hasInlineFormatting
