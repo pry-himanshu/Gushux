@@ -988,7 +988,11 @@ export function Composer({
       // Keep the visible text layer in lockstep with the native textarea.
       // While typing, always reveal the newest line/caret instead of letting
       // the overlay remain pinned to the top and paint over older text.
-      element.scrollTop = element.scrollHeight;
+      // Follow the end while appending, but respect a caret deliberately
+      // moved into older text. The native textarea remains the scroll owner.
+      if (element.selectionStart === element.value.length && element.selectionEnd === element.value.length) {
+        element.scrollTop = element.scrollHeight;
+      }
       const textLayer = element.parentElement?.querySelector<HTMLElement>("[data-composer-text-layer]");
       if (textLayer) textLayer.style.transform = `translateY(-${element.scrollTop}px)`;
     });
@@ -1283,6 +1287,10 @@ export function Composer({
             ref={textareaRef}
             defaultValue=""
             onChange={(e) => handleTextChange(e.target.value)}
+            onScroll={(e) => {
+              const textLayer = e.currentTarget.parentElement?.querySelector<HTMLElement>("[data-composer-text-layer]");
+              if (textLayer) textLayer.style.transform = `translateY(-${e.currentTarget.scrollTop}px)`;
+            }}
             readOnly={emoji}
             onFocus={() => {
               setIsFocused(true);
