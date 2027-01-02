@@ -982,7 +982,15 @@ export function Composer({
       if (!element) return;
       element.style.height = "auto";
       const maxHeight = 144;
-      element.style.height = `${Math.min(Math.max(element.scrollHeight, 40), maxHeight)}px`;      element.style.overflowY = element.scrollHeight > maxHeight ? "auto" : "hidden";
+      const contentHeight = element.scrollHeight;
+      element.style.height = `${Math.min(Math.max(contentHeight, 40), maxHeight)}px`;
+      element.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+      // Keep the visible text layer in lockstep with the native textarea.
+      // While typing, always reveal the newest line/caret instead of letting
+      // the overlay remain pinned to the top and paint over older text.
+      element.scrollTop = element.scrollHeight;
+      const textLayer = element.parentElement?.querySelector<HTMLElement>("[data-composer-text-layer]");
+      if (textLayer) textLayer.style.transform = `translateY(-${element.scrollTop}px)`;
     });
   }, []);
 
@@ -1263,8 +1271,10 @@ export function Composer({
         <div className="relative min-w-0 flex-1">
           {hasText && (
             <div
+              data-composer-text-layer
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 z-0 max-h-36 overflow-hidden whitespace-pre-wrap break-words px-2 py-2.5 text-sm leading-5 text-foreground [overflow-wrap:anywhere] sm:py-2"
+              className="pointer-events-none absolute inset-x-0 top-0 z-0 h-full overflow-hidden whitespace-pre-wrap break-words px-2 py-2.5 text-sm leading-5 text-foreground [overflow-wrap:anywhere] sm:py-2"
+              style={{ willChange: "transform" }}
             >
               <FormattedMessageText text={draftText} />
             </div>
@@ -1292,7 +1302,7 @@ export function Composer({
             placeholder="Type a message…"
             maxLength={MAX_MESSAGE_LENGTH}
             className={cn(
-              "relative z-10 min-h-[40px] w-full flex-1 resize-none border-0 bg-transparent px-2 py-2.5 text-sm leading-5 focus-visible:ring-0 sm:py-2",
+              "relative z-10 min-h-[40px] w-full flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-2.5 text-sm leading-5 focus-visible:ring-0 sm:py-2",
               hasText && "text-transparent caret-foreground selection:bg-primary/20 selection:text-transparent",
             )}
           />
