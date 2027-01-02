@@ -994,7 +994,10 @@ export function Composer({
         element.scrollTop = element.scrollHeight;
       }
       const textLayer = element.parentElement?.querySelector<HTMLElement>("[data-composer-text-layer]");
-      if (textLayer) textLayer.style.transform = `translateY(-${element.scrollTop}px)`;
+      if (textLayer) {
+        textLayer.style.height = `${Math.max(element.scrollHeight, maxHeight)}px`;
+        textLayer.style.transform = `translateY(-${element.scrollTop}px)`;
+      }
     });
   }, []);
 
@@ -1277,8 +1280,8 @@ export function Composer({
             <div
               data-composer-text-layer
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-0 z-0 h-full overflow-hidden whitespace-pre-wrap break-words px-2 py-2.5 text-sm leading-5 text-foreground [overflow-wrap:anywhere] sm:py-2"
-              style={{ willChange: "transform" }}
+              className="pointer-events-none absolute inset-x-0 top-0 z-0 min-h-full whitespace-pre-wrap break-words px-2 py-2.5 text-sm leading-5 text-foreground [overflow-wrap:anywhere] sm:py-2"
+              style={{ height: textareaRef.current ? `${Math.max(textareaRef.current.scrollHeight, 144)}px` : "100%", willChange: "transform" }}
             >
               <FormattedMessageText text={draftText} />
             </div>
@@ -1289,7 +1292,10 @@ export function Composer({
             onChange={(e) => handleTextChange(e.target.value)}
             onScroll={(e) => {
               const textLayer = e.currentTarget.parentElement?.querySelector<HTMLElement>("[data-composer-text-layer]");
-              if (textLayer) textLayer.style.transform = `translateY(-${e.currentTarget.scrollTop}px)`;
+              if (textLayer) {
+                textLayer.style.height = `${Math.max(e.currentTarget.scrollHeight, e.currentTarget.clientHeight)}px`;
+                textLayer.style.transform = `translateY(-${e.currentTarget.scrollTop}px)`;
+              }
             }}
             readOnly={emoji}
             onFocus={() => {
