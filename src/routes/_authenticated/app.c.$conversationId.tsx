@@ -117,9 +117,18 @@ function ChatPage() {
   const isNearBottomRef = useRef(true);
   const [isTyping, setIsTyping] = useState(false);
   const [otherUserDraft, setOtherUserDraft] = useState<string | null>(null);
+  // Coalesce Realtime draft bursts into one visual update per frame; latest snapshot wins.
+  const pendingOtherDraftRef = useRef<string | null>(null);
+  const otherDraftFrameRef = useRef<number | null>(null);
   const [pendingUploads, setPendingUploads] = useState<Record<string, PendingMediaUpload>>({});
   const pendingUploadTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (otherDraftFrameRef.current !== null) {
+      cancelAnimationFrame(otherDraftFrameRef.current);
+      otherDraftFrameRef.current = null;
+    }
+  }, []);
   const [replyTarget, setReplyTarget] = useState<any | null>(null);
   const pinUnlockStorageKey = `gushu:pin-unlocked:${conversationId}`;
   const pinAwayStorageKey = `gushu:pin-away-at:${conversationId}`;
@@ -2455,7 +2464,16 @@ function ChatPage() {
                 }
               }
             }}
-            onDraftChange={(text) => setOtherUserDraft(text)}
+            onDraftChange={(text) => {
+              pendingOtherDraftRef.current = text;
+              if (otherDraftFrameRef.current !== null) return;
+              otherDraftFrameRef.current = requestAnimationFrame(() => {
+                otherDraftFrameRef.current = null;
+                setOtherUserDraft((current) =>
+                  current === pendingOtherDraftRef.current ? current : pendingOtherDraftRef.current,
+                );
+              });
+            }}
             onUploadState={(payload) => {
               void realtimeRef.current?.send({ type: "broadcast", event: "upload-state", payload }).catch(() => {});
             }}
