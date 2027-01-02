@@ -149,7 +149,15 @@ export function FormattedMessageText({ text }: { text: string }) {
 
   const flushParagraph = () => {
     if (!paragraph.length) return;
-    output.push(<p key={`p-${output.length}`} className="my-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]" dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(paragraph.join("\n")) }} />);
+    const content = paragraph.join("\n");
+    const hasInlineFormatting = /(?:**|__|~~|(?<!*)*(?!*)|(?<!_)_(?!_)|\[[^\]]+\]\(https?:\/\/)/.test(content);
+    output.push(
+      <p key={`p-${output.length}`} className="my-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+        {hasInlineFormatting
+          ? <span dangerouslySetInnerHTML={{ __html: renderInlineMarkdown(content) }} />
+          : <LinkifiedText text={content} />}
+      </p>,
+    );
     paragraph = [];
   };
   const flushList = () => {
