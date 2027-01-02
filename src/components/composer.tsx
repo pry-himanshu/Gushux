@@ -985,10 +985,13 @@ export function Composer({
       const contentHeight = element.scrollHeight;
       element.style.height = `${Math.min(Math.max(contentHeight, 40), maxHeight)}px`;
       element.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
-      // Keep the newest lines visible while the user is composing.
-      // The textarea itself is the scroll viewport; older lines remain
-      // available by scrolling upward inside it.
-      element.scrollTop = element.scrollHeight;
+      // Follow the end only when the caret is at the end. If the user
+      // places the caret in the middle of the draft, preserve that position
+      // and let the textarea keep the caret in view instead of jumping away.
+      const caretAtEnd =
+        element.selectionStart === element.value.length &&
+        element.selectionEnd === element.value.length;
+      if (caretAtEnd) element.scrollTop = element.scrollHeight;
       const textLayer = element.parentElement?.querySelector<HTMLElement>("[data-composer-text-layer]");
       if (textLayer) {
         textLayer.style.height = `${Math.max(element.scrollHeight, maxHeight)}px`;
@@ -1312,7 +1315,7 @@ export function Composer({
             placeholder="Type a message…"
             maxLength={MAX_MESSAGE_LENGTH}
             className={cn(
-              "relative z-10 min-h-[40px] w-full flex-1 resize-none overflow-y-auto border-0 bg-transparent px-2 py-2.5 text-sm leading-5 focus-visible:ring-0 sm:py-2",
+              "relative z-10 min-h-[40px] w-full flex-1 resize-none overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-0 bg-transparent px-2 py-2.5 text-sm leading-5 focus-visible:ring-0 sm:py-2",
               hasText && "text-transparent caret-foreground selection:bg-primary/20 selection:text-transparent",
             )}
           />
