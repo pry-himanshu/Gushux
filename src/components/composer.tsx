@@ -985,14 +985,10 @@ export function Composer({
       const contentHeight = element.scrollHeight;
       element.style.height = `${Math.min(Math.max(contentHeight, 40), maxHeight)}px`;
       element.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
-      // Keep the visible text layer in lockstep with the native textarea.
-      // While typing, always reveal the newest line/caret instead of letting
-      // the overlay remain pinned to the top and paint over older text.
-      // Follow the end while appending, but respect a caret deliberately
-      // moved into older text. The native textarea remains the scroll owner.
-      if (element.selectionStart === element.value.length && element.selectionEnd === element.value.length) {
-        element.scrollTop = element.scrollHeight;
-      }
+      // Keep the newest lines visible while the user is composing.
+      // The textarea itself is the scroll viewport; older lines remain
+      // available by scrolling upward inside it.
+      element.scrollTop = element.scrollHeight;
       const textLayer = element.parentElement?.querySelector<HTMLElement>("[data-composer-text-layer]");
       if (textLayer) {
         textLayer.style.height = `${Math.max(element.scrollHeight, maxHeight)}px`;
